@@ -16,9 +16,12 @@
 #define HAVE_STRUCT_TIMESPEC 1
 #endif /* HAVE_STRUCT_TIMESPEC */
 
+#if !defined(__EMSCRIPTEN__)
 #include <pthread.h>
+#endif
 #include "shogi.h"
 #include "usi.h"
+#include "shtsume.h"
 
 /* ------------
  グローバル変数
@@ -68,15 +71,24 @@ static char *st_usi_pos[N_SQUARE] = {
 static char *st_usi_koma[8]       = {
     "*","P","L","N","S","G","B","R"
 };
+#if !defined(__EMSCRIPTEN__)
 static pthread_mutex_t  st_lock;
 static strqueue_t  *st_que = NULL;
 static struct timespec st_rqpt = { 0, 1000000};
+#endif
 
 /* -----------
  スタティック関数
  ----------- */
+#if !defined(__EMSCRIPTEN__)
 static void *receiving_thread(void *arg);
 static void retrieve_message(char *buf);
+#endif
+static void usi_handle_command(const char *buf);
+#if defined(__EMSCRIPTEN__)
+static void usi_wasm_init_once(void);
+static bool g_wasm_inited = false;
+#endif
 
 /* -----------
  実装部
@@ -408,7 +420,15 @@ int   move_to_sfen   (char *str, move_t move){
  usi_main
  ----------- */
 
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/emscripten.h>
+#endif
+
 int usi_main (void){
+#if defined(__EMSCRIPTEN__)
+    // wasm版では外部から usi_command を呼び出す
+    return 0;
+#else
     //初期化処理
     setvbuf(stdout, NULL, _IONBF, 0);     //将棋所から利用する場合、この設定が必要。
     setvbuf(stdin , NULL, _IONBF, 0);
@@ -426,60 +446,24 @@ int usi_main (void){
                __FILE__, __LINE__);
         return -1;
     }
-    
+
     //メインイベントループ
     char buf[SZ_USIBUFFER], msg[SZ_USIBUFFER];
     while(true){
-        //対局待ちループ
-        while(true){
-            //受信コマンドの取得
-            retrieve_message(buf);
-            
-            //受信logへの記録
-            sprintf(msg, ">%s", buf);
-            record_log(msg);
-            
-            //メッセージ処理
-            if     (!strncmp(buf, "usi ", 4))        res_usi_cmd();
-            else if(!strncmp(buf, "isready", 7))     res_isready_cmd();
-            else if(!strncmp(buf, "setoption", 9))   res_setoption_cmd(buf);
-            else if(!strncmp(buf, "usinewgame", 10)) {
-                res_usinewgame_cmd();
-                break;
-            }
-        }
-        //対局ループ
-        while(true){
-            //受信コマンドの取得
-            retrieve_message(buf);
-            
-            //受信logへの記録
-            sprintf(msg, ">%s", buf);
-            record_log(msg);
-            
-            //メッセージ処理
-            if     (!strncmp(buf, "go mate", 7))    res_gomate_cmd(buf);
-            else if(!strncmp(buf, "go ponder", 9))  res_goponder_cmd(buf);
-            else if(!strncmp(buf, "go", 2))         res_go_cmd(buf);
-            else if(!strncmp(buf, "position", 8))   res_position_cmd(buf);
-            else if(!strncmp(buf, "stop", 4))         {
-                res_stop_cmd();
-                break;
-            }
-            else if(!strncmp(buf, "ponderhit", 9))  res_ponderhit_cmd();
-            else if(!strncmp(buf, "gameover", 8))     {
-                res_gameover_cmd();
-                break;
-            }
-        }
+        retrieve_message(buf);
+        sprintf(msg, ">%s", buf);
+        record_log(msg);
+        usi_handle_command(buf);
     }
     return 0;
+#endif
 }
 
 /* -------------------
  スタティック関数実装部
  ------------------- */
 
+#if !defined(__EMSCRIPTEN__)
 /* ---------------------------------------------------------------------------
  receiving_thread
  usiメッセージの受信boxコマンド受信専用スレッド
@@ -532,6 +516,81 @@ void retrieve_message        (char *buf){
     pthread_mutex_unlock(&st_lock);
     return;
 }
+#endif
+
+static int g_usi_state = 0; // 0: wait, 1: game
+
+static void usi_handle_command(const char *buf){
+    if(!strncmp(buf, "stop", strlen("stop"))){
+        g_stop_received = true;
+    }
+    if(!strncmp(buf, "gameover", strlen("gameover"))){
+        g_stop_received = true;
+    }
+    if(g_usi_state == 0){
+        if     (!strncmp(buf, "usi ", 4))        res_usi_cmd();
+        else if(!strncmp(buf, "isready", 7))     res_isready_cmd();
+        else if(!strncmp(buf, "setoption", 9))   res_setoption_cmd((char *)buf);
+        else if(!strncmp(buf, "usinewgame", 10)) {
+            res_usinewgame_cmd();
+            g_usi_state = 1;
+        }
+    }else{
+        if     (!strncmp(buf, "go mate", 7))    res_gomate_cmd((char *)buf);
+        else if(!strncmp(buf, "go ponder", 9))  res_goponder_cmd((char *)buf);
+        else if(!strncmp(buf, "go", 2))         res_go_cmd((char *)buf);
+        else if(!strncmp(buf, "position", 8))   res_position_cmd((char *)buf);
+        else if(!strncmp(buf, "stop", 4))         {
+            res_stop_cmd();
+            g_usi_state = 0;
+        }
+        else if(!strncmp(buf, "ponderhit", 9))  res_ponderhit_cmd();
+        else if(!strncmp(buf, "gameover", 8))     {
+            res_gameover_cmd();
+            g_usi_state = 0;
+        }
+    }
+}
+
+#if defined(__EMSCRIPTEN__)
+static void usi_wasm_init_once(void){
+    if(g_wasm_inited) return;
+    g_wasm_inited = true;
+    g_commandline = false;
+    g_info_interval = 1;
+    g_pv_length = 20;
+    create_seed();
+    init_distance();
+    init_bpos();
+    init_effect();
+    srand((unsigned)time(NULL));
+    char *path = getenv("HOME");
+    if(path) strncpy(g_logfile_path,path, strlen(path));
+    else     path = getcwd(g_logfile_path,sizeof(g_logfile_path));
+    create_log_filename();
+}
+
+EMSCRIPTEN_KEEPALIVE int usi_command(const char *c_cmd){
+    usi_wasm_init_once();
+    char buf[SZ_USIBUFFER];
+    size_t len = strlen(c_cmd);
+    if(len >= SZ_USIBUFFER - 2) len = SZ_USIBUFFER - 2;
+    memcpy(buf, c_cmd, len);
+    // usi.c のstdin経路は末尾を空白にする前提だったので合わせる
+    if(len == 0 || buf[len - 1] != ' ') {
+        buf[len] = ' ';
+        buf[len + 1] = '\0';
+    } else {
+        buf[len] = '\0';
+    }
+    if(!strncmp(buf, "quit", strlen("quit"))){
+        g_stop_received = true;
+        return 0;
+    }
+    usi_handle_command(buf);
+    return 0;
+}
+#endif
 
 const char *read_go_time(unsigned int *tm, const char *str){
     //読み込むべき数値文字列を特定する

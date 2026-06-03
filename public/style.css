@@ -1,0 +1,93 @@
+:root {
+  --bg: #f6f1e8;
+  --ink: #1f1a16;
+  --accent: #2b6f6f;
+  --accent-2: #c36b2a;
+  --panel: #fffaf1;
+  --border: #d4c7b6;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --serif: "DM Serif Display", "Times New Roman", Times, serif;
+  --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at 20% 20%, #fff6e6 0%, #f6f1e8 45%, #efe7da 100%);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+}
+
+.header h1 {
+  font-family: var(--serif);
+  font-size: 36px;
+  margin: 0 0 8px;
+}
+
+.header p {
+  margin: 0 0 24px;
+  color: #4c3f36;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 16px 0;
+  box-shadow: 0 8px 20px rgba(31, 26, 22, 0.08);
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+button {
+  border: 1px solid var(--border);
+  background: var(--accent);
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button.secondary {
+  background: var(--accent-2);
+}
+
+input[type="text"] {
+  flex: 1;
+  min-width: 240px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+}
+
+.log {
+  background: #111;
+  color: #eaeaea;
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 12px;
+  border-radius: 8px;
+  min-height: 280px;
+  max-height: 520px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .header h1 { font-size: 28px; }
+}

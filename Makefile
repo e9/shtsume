@@ -11,6 +11,8 @@
 CC = gcc
 CXXFLAGS = -std=c11 -Wall -O3
 LDFLAGS = -lpthread
+EMCC = emcc
+EMCFLAGS = -s MODULARIZE=1 -s EXPORT_NAME="Shtsume" -s ENVIRONMENT=worker -s EXPORTED_RUNTIME_METHODS='["ccall"]' -s EXIT_RUNTIME=0 -s FILESYSTEM=0 -s ALLOW_MEMORY_GROWTH=1 -s IMPORTED_MEMORY=1 -s INVOKE_RUN=0 -s STACK_SIZE=1MB -s INITIAL_MEMORY=268435456 --pre-js source/wasm_pre.js
 
 # Makefile settings - Can be customized.
 APPNAME = shtsume
@@ -39,6 +41,18 @@ all: $(APPNAME)
 # Builds the app
 $(APPNAME): $(OBJ)
 	$(CC) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+
+# Builds wasm (worker)
+.PHONY: wasm
+wasm:
+	mkdir -p dist
+	$(EMCC) $(CXXFLAGS) $(EMCFLAGS) -o dist/shtsume.js $(SRC)
+
+# Builds wasm with debug helpers (assertions + safe heap + symbols)
+.PHONY: wasm_debug
+wasm_debug:
+	mkdir -p dist
+	$(EMCC) $(CXXFLAGS) $(EMCFLAGS) -s ASSERTIONS=2 -s SAFE_HEAP=1 -g -o dist/shtsume.js $(SRC)
 
 # Creates the dependecy rules
 %.d: $(SRCDIR)/%$(EXT)
